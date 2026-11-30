@@ -490,6 +490,7 @@ const MirageUI = (() => {
           <div class="msg" id="tb-msg" role="status"></div>
           <div class="row-btns"><button class="btn primary" id="tb-apply">適用</button><button class="btn" id="tb-reset">デフォルトに戻す</button></div>
         </section>
+        ${MirageGaming.settingsHtml()}
         ${MirageAdblock.settingsHtml()}
         ${MirageLock.settingsHtml()}
         <section>
@@ -537,6 +538,7 @@ const MirageUI = (() => {
     });
     MirageLock.syncSettings(d);
     MirageAdblock.syncSettings(d);
+    MirageGaming.syncSettings(d);
     MirageWidgets.syncSettings(d);
   }
 
@@ -611,6 +613,8 @@ const MirageUI = (() => {
     MirageWidgets.wireSettings(dlgSet());
     MirageWidgets.init();
     MirageAssistant.init();
+    MirageGaming.wireSettings(dlgSet());
+    MirageGaming.init();
     wireTab();
 
     MirageData.on("settings", () => { applyTheme(); applyFilter(); applyTab(); syncSettingsDialog(); });
