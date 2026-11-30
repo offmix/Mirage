@@ -364,3 +364,14 @@ body.tab-locked #app{filter:blur(14px);pointer-events:none;user-select:none;tran
 /* Streaming caret at the end of the text being written */
 .ai-streaming>p:last-child::after,.ai-streaming>.ai-h:last-child::after,.ai-streaming>ul:last-child>li:last-child::after,.ai-streaming>ol:last-child>li:last-child::after,.ai-streaming>blockquote:last-child>p:last-child::after{content:"";display:inline-block;width:7px;height:14px;margin-left:2px;vertical-align:-2px;background:currentColor;animation:iwBlink 1s steps(1,end) infinite}
 @media (prefers-reduced-motion:reduce){.ai-streaming>p:last-child::after,.ai-streaming>.ai-h:last-child::after,.ai-streaming>ul:last-child>li:last-child::after,.ai-streaming>ol:last-child>li:last-child::after,.ai-streaming>blockquote:last-child>p:last-child::after{animation:none}}
+
+/* Gaming mode: FPS meter, bottom left, above everything but the lock screen (also in full screen) */
+#fps-meter{position:fixed;left:8px;bottom:8px;z-index:900;display:flex;flex-direction:column;gap:1px;padding:4px 9px;border-radius:8px;background:rgba(0,0,0,.62);color:#4ade80;font:600 13px/1.25 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;pointer-events:none;user-select:none;white-space:pre}
+#fps-meter[hidden]{display:none}
+#fps-meter[data-level="good"]{color:#4ade80}
+#fps-meter[data-level="ok"]{color:#fbbf24}
+#fps-meter[data-level="bad"]{color:#f87171}
+#fps-meter .fps-val{font-size:15px}
+#fps-meter .fps-sub{font-size:11px;font-weight:500;color:#d4d4d8}
+body.gaming #status{bottom:46px}
+body.tab-locked #fps-meter{display:none}
