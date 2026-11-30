@@ -27,6 +27,10 @@ if (typeof MirageAssistant === "undefined") {
   missingModules.push("assistant.js");
   globalThis.MirageAssistant = { init() {}, onShow() {} };
 }
+if (typeof MirageGaming === "undefined") {
+  missingModules.push("gaming.js");
+  globalThis.MirageGaming = { init() {}, toggle() {}, settingsHtml: () => "", syncSettings() {}, wireSettings() {} };
+}
 if (typeof MirageUI === "undefined") {
   missingModules.push("ui.js");
   globalThis.MirageUI = { init() {}, toggleFilter() {} };
@@ -90,6 +94,7 @@ function onShortcut(e) {
   else if (mod && e.key === "w") { e.preventDefault(); closeTab(activeId); }
   else if (mod && e.key === "l") { e.preventDefault(); $("#address").focus(); }
   else if (e.altKey && e.code === "KeyZ") { e.preventDefault(); e.stopPropagation(); MirageUI.toggleFilter(); }
+  else if (e.altKey && e.code === "KeyG") { e.preventDefault(); e.stopPropagation(); MirageGaming.toggle(); }
 }
 
 // ---------- links that open a new tab or window ----------
