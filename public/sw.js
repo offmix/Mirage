@@ -30,13 +30,16 @@ async function adblockOn() {
 self.addEventListener("message", (e) => {
   if (e.data && e.data.type === "mirage:adblock-refresh") adblockCache.t = 0;
 });
-// "/service/<encoded real URL>" -> host name of the real URL ("" if it cannot be read)
-function targetHost(url) {
+// "/service/<encoded real URL>" -> the real URL ("" if it cannot be read)
+function targetUrl(url) {
   try {
     const real = decodeURIComponent(new URL(url).pathname.slice(PREFIX.length));
-    if (/^https?:\/\//i.test(real)) return new URL(real).hostname;
+    if (/^https?:\/\//i.test(real)) return new URL(real).toString();
   } catch {}
   return "";
+}
+function targetHost(url) {
+  try { return new URL(targetUrl(url)).hostname; } catch { return ""; }
 }
 const BLANK_GIF = Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), (c) => c.charCodeAt(0));
 function blockedResponse(destination) {
@@ -88,6 +91,13 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     (async () => {
       try {
+        // A proxied page opened as a whole browser page (right click -> "open in new tab", a script that
+        // navigates the top window, ...) has no Mirage around it. Open it inside Mirage instead.
+        // (Pages inside Mirage load in a frame, whose requests have destination "iframe".)
+        if (event.request.mode === "navigate" && event.request.destination === "document") {
+          const real = targetUrl(event.request.url);
+          if (real) return Response.redirect(self.location.origin + "/?open=" + encodeURIComponent(real), 302);
+        }
         if (await adblockOn()) {
           const host = targetHost(event.request.url);
           if (host && MirageAdblockShared.isAdHost(host)) {
