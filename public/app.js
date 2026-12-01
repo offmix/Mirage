@@ -66,6 +66,37 @@ function toRealUrl(u) {
   try { real = decodeURIComponent(rest); } catch { real = lenientDecode(rest); }
   return real.replace(/^(https?:)\/(?!\/)/i, "$1//");       // "https:/host" -> "https://host"
 }
+// A page that navigates to a URL which was not rewritten ends up on this server's own address, outside
+// /service/ ("<this site>/https://note.com/..." or "<this site>/some/path"). Turn that back into the real
+// URL and load it through the proxy again.
+const RESERVED_PATHS = ["/service/", "/scram/", "/baremux/", "/libcurl/", "/api/", "/wisp/", "/supabase/"];
+function escapedToReal(href, base) {
+  try {
+    const u = new URL(href);
+    if (u.origin !== location.origin) return "";
+    const path = u.pathname + u.search + u.hash;
+    if (RESERVED_PATHS.some((p) => path.startsWith(p))) return "";
+    const m = path.match(/^\/(https?):\/{1,2}([^/?#].*)$/i);
+    if (m) return m[1].toLowerCase() + "://" + m[2];
+    if (base && /^https?:/i.test(base)) return new URL(path, base).toString();
+  } catch {}
+  return "";
+}
+function rescueEscape(tab) {
+  let href = "";
+  try { href = tab.iframe.contentWindow.location.href; } catch { return false; }
+  if (!href || href === "about:blank") return false;
+  const real = escapedToReal(href, tab.url);
+  if (!real) return false;
+  const now = Date.now();
+  tab.rescues = (tab.rescues || []).filter((t) => now - t < 10000);
+  if (tab.rescues.length >= 3) return false;                    // never loop
+  tab.rescues.push(now);
+  tab.url = real;
+  try { tab.frame.go(real); } catch { return false; }
+  return true;
+}
+
 // The real URL a tab is showing now, or "" if it cannot be told (blank frame, still loading).
 function currentRealUrl(tab) {
   const candidates = [];
@@ -334,6 +365,7 @@ function newTab(url) {
   iframe.addEventListener("load", () => {
     clearTimeout(tab.loadTimer);
     if (tab.id === activeId) setStatus("");
+    if (rescueEscape(tab)) return;                              // it left the proxy: reload it through the proxy
     attachKeys(tab);
     syncTab(tab);
     setTimeout(() => { attachKeys(tab); syncTab(tab); recordHistory(tab); }, 800);
@@ -421,6 +453,7 @@ function setTitle(t, title) {
 }
 
 function syncTab(tab) {
+  if (tab.url && rescueEscape(tab)) return;
   attachKeys(tab);
   if (!tab.url) return;
   try {
