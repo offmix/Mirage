@@ -285,6 +285,18 @@ function loadScript(src) {
   });
 }
 
+// "/?open=<real URL>": a proxied page that was opened outside Mirage is sent here by the service worker
+// and shown in a Mirage tab. The parameter is removed from the address bar afterwards.
+function takeOpenParam() {
+  try {
+    const u = new URL(location.href), target = u.searchParams.get("open");
+    if (target === null) return "";
+    u.searchParams.delete("open");
+    history.replaceState(null, "", u.pathname + u.search + u.hash);
+    return /^https?:\/\//i.test(target) ? target : "";
+  } catch { return ""; }
+}
+
 async function init() {
   if (!("serviceWorker" in navigator)) throw new Error("Service workers are not supported.");
 
@@ -327,7 +339,7 @@ async function init() {
 
   renderShortcuts();
   bindUI();
-  newTab();
+  newTab(takeOpenParam() || undefined);
 }
 
 function renderShortcuts() {
