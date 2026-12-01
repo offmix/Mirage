@@ -7,6 +7,7 @@ import fastifyStatic from "@fastify/static";
 import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 import { PassThrough } from "node:stream";
 import { fetchIcon } from "./icon-proxy.mjs";
+import { escapedRealUrl } from "./url-guard.mjs";
 import { validateRequest, buildMessages, streamCompletion, friendlyError, DEFAULT_MODEL, SSE_OPEN, SSE_PING, sseData } from "./assistant-proxy.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -105,6 +106,16 @@ fastify.get("/api/me", async (req, reply) => {
   reply.code(res.status);
   res.headers.forEach((v, k) => reply.header(k, v));
   return reply.send(Buffer.from(await res.arrayBuffer()));
+});
+
+// A navigation that escaped the proxy ("<this site>/https://note.com/..." or "<this site>/some/path") would be a 404.
+// Send it back through the proxy instead.
+fastify.setNotFoundHandler((req, reply) => {
+  if (req.method === "GET" || req.method === "HEAD") {
+    const real = escapedRealUrl(req.url, req.headers.referer);
+    if (real) return reply.code(302).header("location", "/service/" + encodeURIComponent(real)).header("cache-control", "no-store").send();
+  }
+  return reply.code(404).send({ message: `Route ${req.method}:${req.url} not found`, error: "Not Found", statusCode: 404 });
 });
 
 // Lets the client detect which Scramjet build files exist.
