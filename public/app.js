@@ -43,6 +43,8 @@ const SHORTCUTS = [
   { name: "Reddit", url: "https://www.reddit.com/" },
 ];
 
+const MIRAGE_BUILD = "2026-12-02.2";   // shown at the bottom of the settings; change it when you publish
+console.info("[mirage] build", MIRAGE_BUILD);
 let scramjet, tabs = [], activeId = null, nextId = 1;
 let addrDirty = false;   // true while the user is editing the address bar
 
@@ -180,6 +182,17 @@ function attachLinks(tab, doc) {
   };
   nativeAddListener.call(doc, "click", onClick, true);
   nativeAddListener.call(doc, "auxclick", onClick, true);
+  try {
+    const proto = doc.defaultView.HTMLAnchorElement.prototype, originalClick = proto.click;
+    proto.click = function () {                                // script-made links: a = createElement("a"); a.target = "_blank"; a.click()
+      const fake = { type: "click", button: 0, ctrlKey: false, metaKey: false, shiftKey: false };
+      const same = sameTabIntent(this, fake, tab.url);
+      if (same) { if (tab.id !== activeId) activate(tab.id); navigate(same); return; }
+      const url = newTabIntent(this, fake, tab.url);
+      if (url) { newTab(url); return; }
+      return originalClick.apply(this, arguments);
+    };
+  } catch {}
   try {
     const win = doc.defaultView;
     const original = win.open;
@@ -357,8 +370,9 @@ function newTab(url) {
   const id = nextId++;
   const iframe = document.createElement("iframe");
   // The proxied page must never be able to navigate the Mirage window itself (top.location = ...,
-  // target="_top", frame busters). "allow-top-navigation" is deliberately left out of the sandbox.
-  iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock allow-presentation allow-orientation-lock");
+  // target="_top", frame busters) or open real browser windows. "allow-top-navigation" and "allow-popups" are
+  // deliberately left out; new windows are opened as Mirage tabs by attachLinks() instead.
+  iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-pointer-lock allow-presentation allow-orientation-lock");
   iframe.setAttribute("allow", "fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share");
   iframe.setAttribute("allowfullscreen", "");
   $("#frames").appendChild(iframe);
