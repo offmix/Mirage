@@ -501,7 +501,8 @@ const MirageUI = (() => {
           <h3>他のプロジェクト</h3>
           <p class="note">クリックすると、ブラウザの新しいタブで開きます。</p>
           <div class="project-list">${PROJECTS.map((p) => `<a class="project-link" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer"><span class="pl-text"><span class="pl-name">${esc(p.name)}</span><br><span class="pl-desc">${esc(p.desc)}</span></span>${ic("i-forward")}</a>`).join("")}</div>
-        </section>`);
+        </section>
+        <p class="note">Mirage ビルド: ${typeof MIRAGE_BUILD !== "undefined" ? esc(MIRAGE_BUILD) : "不明"}</p>`);
     // tiny previews inside each filter card
     d.querySelectorAll("[data-prev]").forEach((el) => {
       el.style.cssText = "position:absolute;inset:0;";
