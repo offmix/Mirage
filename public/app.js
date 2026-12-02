@@ -43,7 +43,7 @@ const SHORTCUTS = [
   { name: "Reddit", url: "https://www.reddit.com/" },
 ];
 
-const MIRAGE_BUILD = "2026-12-02.2";   // shown at the bottom of the settings; change it when you publish
+const MIRAGE_BUILD = "2026-12-02.3";   // shown at the bottom of the settings; change it when you publish
 console.info("[mirage] build", MIRAGE_BUILD);
 let scramjet, tabs = [], activeId = null, nextId = 1;
 let addrDirty = false;   // true while the user is editing the address bar
@@ -352,7 +352,7 @@ async function init() {
 
   renderShortcuts();
   bindUI();
-  newTab(takeOpenParam() || undefined);
+  newTab(takeOpenParam() || pendingOpens.shift() || undefined);
 }
 
 function renderShortcuts() {
@@ -606,6 +606,39 @@ async function diagnose() {
 }
 
 // Public hooks for ui.js (sidebar opens links in the current or a new tab).
+// ---------- keep the Mirage window in place ----------
+// If anything (a frame buster, a script, a link) tries to navigate the Mirage window itself away from "/",
+// the whole Mirage UI would be replaced by a plain proxied page. The Navigation API (Chrome, Edge) lets us see
+// those attempts, whoever starts them, and cancel them; the page is then opened in the current Mirage tab.
+// (The frame sandbox is the second line of defence, and the only one in browsers without this API.)
+let guardHits = [], pendingOpens = [];
+function openFromGuard(real) {
+  const now = Date.now();
+  guardHits = guardHits.filter((t) => now - t < 10000);
+  if (guardHits.length >= 5) return;                              // never loop
+  guardHits.push(now);
+  const t = current();
+  if (!scramjet) { pendingOpens.push(real); return; }             // Mirage is still starting up
+  if (t && t.url === real) return;                                // a frame buster pointing at the page that is already open
+  if (t) navigate(real); else newTab(real);
+}
+function guardTopNavigation() {
+  if (!window.navigation || typeof navigation.addEventListener !== "function") return;
+  navigation.addEventListener("navigate", (e) => {
+    try {
+      if (!e.cancelable || e.hashChange || e.downloadRequest !== null) return;
+      if (e.navigationType === "reload" || e.navigationType === "traverse") return;
+      const dest = new URL(e.destination.url);
+      if (dest.origin === location.origin && dest.pathname === "/") return;        // Mirage's own address (?open=, ?reset, ...)
+      e.preventDefault();
+      let real = dest.href;
+      if (dest.origin === location.origin) real = isProxyUrl(dest.href) ? toRealUrl(dest.href) : escapedToReal(dest.href, (current() || {}).url);
+      console.warn("[mirage] stopped something from navigating the Mirage window to", dest.href);
+      if (/^https?:/i.test(real)) openFromGuard(real);
+    } catch {}
+  });
+}
+
 // The text of the page open in the current tab, for the assistant ("read the open site").
 function readPage() {
   const t = current();
@@ -628,6 +661,7 @@ function readPage() {
 
 window.MirageApp = { navigate: (u) => navigate(u), newTab: (u) => newTab(u), current, readPage };
 
+guardTopNavigation();
 MirageUI.init();
 MirageData.on("bookmarks", updateStar);
 MirageData.init().catch((e) => console.error("account init failed", e));
