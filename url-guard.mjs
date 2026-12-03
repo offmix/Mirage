@@ -1,4 +1,7 @@
-import { codec } from "./codec-node.mjs";
+// The address codec is optional here: without it only the old address format is understood.
+let codec;
+try { ({ codec } = await import("./codec-node.mjs")); }
+catch { codec = { realFromProxied: (rest) => { try { const r = decodeURIComponent(rest); return /^https?:\/\//i.test(r) ? r : ""; } catch { return ""; } } }; }
 
 // A page that navigates to a URL which was not rewritten for the proxy ends up on this server's own address:
 //   "<this site>/https://note.com/n/abc"   (the real URL appended to our address)
