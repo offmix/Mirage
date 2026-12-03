@@ -31,6 +31,14 @@ if (typeof MirageGaming === "undefined") {
   missingModules.push("gaming.js");
   globalThis.MirageGaming = { init() {}, toggle() {}, settingsHtml: () => "", syncSettings() {}, wireSettings() {} };
 }
+if (typeof MirageCodec === "undefined") {
+  missingModules.push("codec.js");
+  globalThis.MirageCodec = {   // without codec.js Scramjet keeps its default address format
+    config: undefined, PREFIX: "/service/", encode: encodeURIComponent, decode: decodeURIComponent,
+    proxyPath: (u) => "/service/" + encodeURIComponent(u),
+    realFromProxied: (rest) => { try { return decodeURIComponent(rest); } catch { return rest; } },
+  };
+}
 if (typeof MirageUI === "undefined") {
   missingModules.push("ui.js");
   globalThis.MirageUI = { init() {}, toggleFilter() {} };
@@ -43,7 +51,7 @@ const SHORTCUTS = [
   { name: "Reddit", url: "https://www.reddit.com/" },
 ];
 
-const MIRAGE_BUILD = "2026-12-02.3";   // shown at the bottom of the settings; change it when you publish
+const MIRAGE_BUILD = "2026-12-02.4";   // shown at the bottom of the settings; change it when you publish
 console.info("[mirage] build", MIRAGE_BUILD);
 let scramjet, tabs = [], activeId = null, nextId = 1;
 let addrDirty = false;   // true while the user is editing the address bar
@@ -63,10 +71,7 @@ function toRealUrl(u) {
   const s = String(u);
   if (!isProxyUrl(s)) return s;
   const rest = s.slice(s.indexOf(PROXY_PREFIX) + PROXY_PREFIX.length);
-  if (/^https?:\/\//i.test(rest)) return rest;             // not encoded at all
-  let real;
-  try { real = decodeURIComponent(rest); } catch { real = lenientDecode(rest); }
-  return real.replace(/^(https?:)\/(?!\/)/i, "$1//");       // "https:/host" -> "https://host"
+  return MirageCodec.realFromProxied(rest) || s;                 // the code in the address -> the real URL
 }
 // A page that navigates to a URL which was not rewritten ends up on this server's own address, outside
 // /service/ ("<this site>/https://note.com/..." or "<this site>/some/path"). Turn that back into the real
@@ -306,7 +311,8 @@ function takeOpenParam() {
     if (target === null) return "";
     u.searchParams.delete("open");
     history.replaceState(null, "", u.pathname + u.search + u.hash);
-    return /^https?:\/\//i.test(target) ? target : "";
+    const real = /^https?:\/\//i.test(target) ? target : MirageCodec.decode(target);   // normally a code, not the URL itself
+    return /^https?:\/\//i.test(real) ? real : "";
   } catch { return ""; }
 }
 
@@ -331,7 +337,7 @@ async function init() {
   if (!files.wasm && has("scramjet.wasm.js")) files.wasm = "/scram/scramjet.wasm.js";
 
   const { ScramjetController } = $scramjetLoadController();
-  scramjet = new ScramjetController({ prefix: "/service/", files });
+  scramjet = new ScramjetController({ prefix: "/service/", files, codec: MirageCodec.config });
 
   setStatus("Starting: initializing Scramjet...");
   await withTimeout(scramjet.init(), 10000, "scramjet.init");
@@ -444,7 +450,7 @@ function navigate(input) {
 
 function proxiedUrl(u) {
   try { if (scramjet && typeof scramjet.encodeUrl === "function") return scramjet.encodeUrl(u); } catch {}
-  return "/service/" + encodeURIComponent(u);
+  return MirageCodec.proxyPath(u);
 }
 
 // Find the page's favicon (through the proxy) or fall back to /favicon.ico.
