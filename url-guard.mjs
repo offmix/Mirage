@@ -1,3 +1,5 @@
+import { codec } from "./codec-node.mjs";
+
 // A page that navigates to a URL which was not rewritten for the proxy ends up on this server's own address:
 //   "<this site>/https://note.com/n/abc"   (the real URL appended to our address)
 //   "<this site>/n/abc"                    (a path meant for the site that was being proxied)
@@ -19,8 +21,8 @@ export function escapedRealUrl(reqUrl, referer) {
     try {
       const r = new URL(referer);
       if (r.pathname.startsWith("/service/")) {
-        const base = decodeURIComponent(r.pathname.slice("/service/".length));
-        if (/^https?:\/\//i.test(base)) return new URL(path, base).toString();
+        const base = codec.realFromProxied(r.pathname.slice("/service/".length));
+        if (base) return new URL(path, base).toString();
       }
     } catch {}
   }
