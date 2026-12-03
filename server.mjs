@@ -8,6 +8,7 @@ import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 import { PassThrough } from "node:stream";
 import { fetchIcon } from "./icon-proxy.mjs";
 import { escapedRealUrl } from "./url-guard.mjs";
+import { codec } from "./codec-node.mjs";
 import { validateRequest, buildMessages, streamCompletion, friendlyError, DEFAULT_MODEL, SSE_OPEN, SSE_PING, sseData } from "./assistant-proxy.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -113,7 +114,7 @@ fastify.get("/api/me", async (req, reply) => {
 fastify.setNotFoundHandler((req, reply) => {
   if (req.method === "GET" || req.method === "HEAD") {
     const real = escapedRealUrl(req.url, req.headers.referer);
-    if (real) return reply.code(302).header("location", "/service/" + encodeURIComponent(real)).header("cache-control", "no-store").send();
+    if (real) return reply.code(302).header("location", codec.proxyPath(real)).header("cache-control", "no-store").send();
   }
   return reply.code(404).send({ message: `Route ${req.method}:${req.url} not found`, error: "Not Found", statusCode: 404 });
 });
