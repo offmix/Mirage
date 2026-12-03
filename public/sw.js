@@ -5,6 +5,9 @@ for (const f of ["/scram/scramjet.all.js", "/scram/scramjet.worker.js"]) {
 }
 if (!loaded) throw new Error("No Scramjet worker bundle found under /scram/");
 
+// URL codec shared with the page and the server: proxied addresses do not contain the real URL.
+try { importScripts("/codec.js"); } catch (e) { console.warn("[mirage] codec.js not loaded", e); }
+
 // Ad blocker (beta) helpers: domain list and the on/off state saved by the page.
 try { importScripts("/adblock-shared.js"); } catch (e) { console.warn("[mirage] adblock-shared.js not loaded", e); }
 
@@ -33,7 +36,9 @@ self.addEventListener("message", (e) => {
 // "/service/<encoded real URL>" -> the real URL ("" if it cannot be read)
 function targetUrl(url) {
   try {
-    const real = decodeURIComponent(new URL(url).pathname.slice(PREFIX.length));
+    const rest = new URL(url).pathname.slice(PREFIX.length);
+    if (self.MirageCodec) return self.MirageCodec.realFromProxied(rest);
+    const real = decodeURIComponent(rest);
     if (/^https?:\/\//i.test(real)) return new URL(real).toString();
   } catch {}
   return "";
@@ -96,7 +101,7 @@ self.addEventListener("fetch", (event) => {
         // (Pages inside Mirage load in a frame, whose requests have destination "iframe".)
         if (event.request.mode === "navigate" && event.request.destination === "document") {
           const real = targetUrl(event.request.url);
-          if (real) return Response.redirect(self.location.origin + "/?open=" + encodeURIComponent(real), 302);
+          if (real) return Response.redirect(self.location.origin + "/?open=" + encodeURIComponent(self.MirageCodec ? self.MirageCodec.encode(real) : real), 302);
         }
         if (await adblockOn()) {
           const host = targetHost(event.request.url);
