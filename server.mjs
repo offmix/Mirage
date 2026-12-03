@@ -6,12 +6,23 @@ import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 import { PassThrough } from "node:stream";
-import { fetchIcon } from "./icon-proxy.mjs";
-import { escapedRealUrl } from "./url-guard.mjs";
-import { codec } from "./codec-node.mjs";
-import { validateRequest, buildMessages, streamCompletion, friendlyError, DEFAULT_MODEL, SSE_OPEN, SSE_PING, sseData } from "./assistant-proxy.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
+
+// Optional parts. If one of these files is missing (for example after an incomplete upload), only its own
+// feature is turned off and a warning is logged; the rest of Mirage keeps working.
+async function optional(file, fallback) {
+  try { return await import(file); }
+  catch (e) { console.warn(`[mirage] ${file} could not be loaded (${e.code || e.message}). That feature is turned off.`); return fallback; }
+}
+const { fetchIcon } = await optional("./icon-proxy.mjs", { fetchIcon: async () => { throw new Error("icon proxy is not installed"); } });
+const { escapedRealUrl } = await optional("./url-guard.mjs", { escapedRealUrl: () => "" });
+const { codec } = await optional("./codec-node.mjs", { codec: { proxyPath: (u) => "/service/" + encodeURIComponent(u) } });
+const assistantModule = await optional("./assistant-proxy.mjs", null);
+const { validateRequest, buildMessages, streamCompletion, friendlyError, DEFAULT_MODEL, SSE_OPEN, SSE_PING, sseData } = assistantModule || {
+  DEFAULT_MODEL: "", validateRequest: () => ({ error: "" }), buildMessages: () => [], streamCompletion: async () => {},
+  friendlyError: () => "", SSE_OPEN: "", SSE_PING: "", sseData: () => "",
+};
 // Locate package files directly in node_modules (avoids "exports" restrictions on package.json).
 function pkgDist(name) {
   const base = join(root, "node_modules", name);
@@ -60,7 +71,7 @@ fastify.register(fastifyStatic, { root: join(pkgDist("@supabase/supabase-js"), "
 const CF_ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID || "";
 const CF_TOKEN = process.env.CLOUDFLARE_API_TOKEN || "";
 const CF_MODEL = process.env.CF_AI_MODEL || DEFAULT_MODEL;
-const ASSISTANT_READY = !!(CF_ACCOUNT && CF_TOKEN);
+const ASSISTANT_READY = !!assistantModule && !!(CF_ACCOUNT && CF_TOKEN);
 const ASSISTANT_RATE = Number(process.env.ASSISTANT_RATE_PER_HOUR) || 40;
 const assistantHits = new Map(); // ip -> { n, t }
 
